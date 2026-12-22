@@ -1,7 +1,8 @@
 {
-  "name": "Slalom Judge",
-  "short_name": "Slalom Judge",
-  "description": "Live inline freestyle slalom trick recognition (World Skate 2026 matrix)",
+  "name": "Slide Judge",
+  "short_name": "Slide Judge",
+  "description": "Names inline freestyle slides and measures them in metres",
+  "lang": "th",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

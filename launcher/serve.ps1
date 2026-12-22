@@ -1,4 +1,4 @@
-# Tiny local web server for Slalom Judge (Windows, no install needed).
+# Tiny local web server for Slide Judge (Windows, no install needed).
 # Serves the app folder on http://localhost:8765 and opens the browser.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -6,7 +6,7 @@ $port = 8765
 $listener = New-Object System.Net.HttpListener
 $listener.Prefixes.Add("http://localhost:$port/")
 try { $listener.Start() } catch { Start-Process "http://localhost:$port/index.html"; exit }  # already running
-Write-Host "Slalom Judge is running at http://localhost:$port  (close this window to stop)"
+Write-Host "Slide Judge is running at http://localhost:$port  (close this window to stop)"
 Start-Process "http://localhost:$port/index.html"
 $types = @{ '.html'='text/html; charset=utf-8'; '.js'='text/javascript'; '.mjs'='text/javascript'; '.css'='text/css';
   '.json'='application/json'; '.webmanifest'='application/manifest+json'; '.wasm'='application/wasm';

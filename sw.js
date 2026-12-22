@@ -1,9 +1,8 @@
 // Offline cache: after the first visit the app (pose model included) works without internet.
-const VERSION = 'slalom-judge-v5';
+const VERSION = 'slide-judge-v2';
 const FILES = [
   './', './index.html', './manifest.webmanifest',
-  './src/app.js', './src/styles.css', './src/features.js', './src/classifier.js', './src/cones.js',
-  './src/default-config.js', './src/tricks-matrix.js',
+  './src/app.js', './src/styles.css', './src/judge.js', './src/slides.js', './src/cones.js', './src/ground.js',
   './vendor/tasks-vision/vision_bundle.mjs',
   './vendor/tasks-vision/wasm/vision_wasm_internal.js', './vendor/tasks-vision/wasm/vision_wasm_internal.wasm',
   './vendor/tasks-vision/wasm/vision_wasm_nosimd_internal.js', './vendor/tasks-vision/wasm/vision_wasm_nosimd_internal.wasm',

@@ -1,11 +1,11 @@
 {
-  "name": "slalom-judge",
-  "version": "0.1.0",
+  "name": "slide-judge",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Inline freestyle slalom trick recognition from video (prototype)",
+  "description": "Names inline freestyle slides and measures them in metres",
   "scripts": {
     "start": "python3 -m http.server 8000",
-    "test": "node test/synthetic.test.mjs"
+    "test": "node test/slides.test.mjs"
   }
 }
