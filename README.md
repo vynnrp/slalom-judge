@@ -23,11 +23,18 @@ The distance starts when all of these hold, and ends when the free leg comes dow
 2. the skate on the floor is turned sideways
 3. the skater is moving
 
-| Slide | Level | The skate on the floor | Checked against video |
+The name comes from two things:
+
+* **Edge.** The leg on the side the skater travels towards slides on its inside edge. The other leg, reaching across the body, slides on its outside edge.
+* **Wheel angle of the sliding skate.** Within 30 degrees of level is all four wheels; more is the toe wheel (heel lifted) or the heel wheel (toe lifted).
+  For toe and heel slides only the metres done with the wheels lifted count.
+
+| | Four wheels | Toe wheel | Heel wheel |
 |---|---|---|---|
-| Fast Slide | B | all four wheels | yes, 4 clips |
-| Toe Fast | A | heel up, on the toe wheel | not yet |
-| Heel Fast | A | toe up, on the heel wheel | not yet |
+| **Inside** | Fast Slide (B) | Toe Fast (A) | Heel Fast (A) |
+| **Outside** | Back Slide (B) | Toe Back Slide (A) | Heel Back Slide (A) |
+
+Only Fast Slide has been checked against real clips. The others are tested with altered copies of those clips.
 
 The limits for each rule are in `src/slides.js`, with a comment on each. That is the file to edit when a rule changes.
 
@@ -35,7 +42,7 @@ The limits for each rule are in `src/slides.js`, with a comment on each. That is
 
 The cones are 1 m apart (rulebook 9.1.3.2). Reading the nearest cone straight off the picture is wrong once the camera turns, because
 the skater is behind the cones. So the app works out from the cones where the camera stands and points in each frame,
-and from that where the skate is on the floor.
+and from that where the skate is on the floor. The screen rounds to the nearest half metre.
 
 Results on Chawis's clips:
 
@@ -50,8 +57,7 @@ These have not been compared with a tape measure. Repeated runs differ by up to 
 
 ## Known limits
 
-* Every slide on one leg is named as one of the three above. Back Slide, Cowboy and the other one-leg slides are not told apart yet.
-  Slides on two legs are not measured.
+* Every slide on one leg gets one of the six names above; Torque is not told apart from Back Slide. Slides on two legs are not measured.
 * A hand on the floor or a fall makes a slide void (rulebook 9.6). The app ends the distance there but does not mark it void.
 * Slides under 2 m (rulebook 9.5.2.1) are still shown. Under 1 m they are not.
 * The start and end lines of the slide area are not known to the app, so distance outside the area is counted too.

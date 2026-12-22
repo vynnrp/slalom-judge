@@ -36,7 +36,7 @@ function show(current) {
   $('results').replaceChildren(...[...slides, ...(current ? [current] : [])].map((s) => {
     const row = document.createElement('div'), name = document.createElement('span'), metres = document.createElement('span');
     row.className = 'slide'; metres.className = 'metres';
-    name.textContent = s.name; metres.textContent = `${s.metres.toFixed(1)} ม.`;
+    name.textContent = s.name; metres.textContent = `~${Math.round(s.metres * 2) / 2} ม.`; // to the nearest half metre: the cones do not give more
     row.append(name, metres);
     return row;
   }));

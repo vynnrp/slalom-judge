@@ -10,6 +10,9 @@ import { nameSlide } from '../src/slides.js';
 
 const clip = (n) => JSON.parse(fs.readFileSync(new URL(`./fixtures/fast-slide-${n}.json`, import.meta.url)));
 
+const POINTS = [11, 12, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32]; // the pose points kept in the clips
+const at = (n) => POINTS.indexOf(n);
+
 function paint(width, height, boxes, colour = [90, 220, 40]) {
   const px = new Uint8ClampedArray(width * height * 4).fill(128);
   for (const [x, y, w, h] of boxes) for (let r = y; r < y + h; r++) for (let c = x; c < x + w; c++) px.set(colour, (r * width + c) * 4);
@@ -20,7 +23,7 @@ function judge({ width, height, frames }, change = (f) => f) {
   const j = new SlideJudge(width, height), live = [];
   for (const f of frames.map(change)) {
     let body = null;
-    if (f.body) { body = Array.from({ length: 33 }, () => ({ x: 0, y: 0 })); f.body.forEach(([x, y], i) => { body[23 + i] = { x, y }; }); }
+    if (f.body) { body = Array.from({ length: 33 }, () => ({ x: 0, y: 0 })); f.body.forEach(([x, y], i) => { body[POINTS[i]] = { x, y }; }); }
     live.push(j.update(f.t, body, paint(width, height, f.cones)));
   }
   j.finish();
@@ -49,8 +52,8 @@ for (const { n, metres, up, down } of CLIPS) {
 test('nothing counts while the free leg is down', () => {
   const { live, results } = judge(clip(8137), (f) => {
     // Put the free skate on the floor next to the sliding one.
-    const b = f.body.map((p) => [...p]), [s, o] = b[4][1] > b[5][1] ? [0, 1] : [1, 0];
-    for (const k of [4, 6, 8]) b[k + o][1] = b[k + s][1];
+    const b = f.body.map((p) => [...p]), [s, o] = b[at(27)][1] > b[at(28)][1] ? [0, 1] : [1, 0];
+    for (const k of [at(27), at(29), at(31)]) b[k + o][1] = b[k + s][1];
     return { ...f, body: b };
   });
   assert.deepEqual(results, []);
@@ -107,8 +110,41 @@ test('a cone keeps its number while the camera turns', () => {
   }
 });
 
-test('the wheels on the floor pick the name', () => {
-  assert.equal(nameSlide(0.1).name, 'Fast Slide');
-  assert.equal(nameSlide(0.4).name, 'Toe Fast');
-  assert.equal(nameSlide(-0.2).name, 'Heel Fast');
+// Lifts the heel (or, negative, the toe) of the lower skate by this many leg lengths.
+const tilt = (by) => (f) => {
+  const b = f.body.map((p) => [...p]), o = b[at(27)][1] > b[at(28)][1] ? 0 : 1;
+  const leg = Math.hypot((b[at(23) + o][0] - b[at(27) + o][0]) * 360, (b[at(23) + o][1] - b[at(27) + o][1]) * 640) / 640;
+  b[at(29) + o][1] -= by * leg;
+  return { ...f, body: b };
+};
+
+test('lifted wheels change the name', () => {
+  assert.equal(judge(clip(8137), tilt(0.25)).results[0].name, 'Toe Fast');
+  assert.equal(judge(clip(8137), tilt(-0.3)).results[0].name, 'Heel Fast');
+});
+
+test('only the metres on lifted wheels count for a toe slide', () => {
+  const whole = judge(clip(8137), tilt(0.25)).results[0], late = judge(clip(8137), (f) => (f.t < 600 ? f : tilt(0.25)(f))).results[0];
+  assert.equal(late.name, 'Toe Fast');
+  assert.ok(late.metres < whole.metres - 1, `${late.metres} m of ${whole.metres}`);
+});
+
+// Playing a slide backwards turns the inside edge into the outside edge; mirroring the picture does not.
+test('inside and outside edge', () => {
+  for (const n of [8135, 8137, 8138]) {
+    const c = clip(n), end = c.frames.at(-1).t;
+    assert.equal(judge(c).results[0].edge, 'inside');
+    const back = judge({ ...c, frames: c.frames.map((f) => ({ ...f, t: end - f.t })).reverse() }).results[0];
+    assert.equal(back?.name, 'Back Slide', `IMG_${n} backwards`);
+    const swap = (k) => (POINTS[k] % 2 ? k + 1 : k - 1);
+    const mirror = judge(c, (f) => ({ ...f, body: f.body.map((_, k) => [1 - f.body[swap(k)][0], f.body[swap(k)][1]]), cones: f.cones.map(([x, y, w, h]) => [360 - x - w, y, w, h]) })).results[0];
+    assert.equal(mirror?.name, 'Fast Slide', `IMG_${n} mirrored`);
+  }
+});
+
+test('edge and wheel angle pick the name', () => {
+  assert.equal(nameSlide('inside', 5).name, 'Fast Slide');
+  assert.equal(nameSlide('inside', 45).name, 'Toe Fast');
+  assert.equal(nameSlide('outside', 0).name, 'Back Slide');
+  assert.equal(nameSlide('outside', -45).name, 'Heel Back Slide');
 });

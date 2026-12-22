@@ -2,11 +2,14 @@
 // Pure JS (no DOM), so the same code runs in the browser and in the tests.
 import { detectCones, ConeTracker } from './cones.js';
 import { GroundModel } from './ground.js';
-import { RULES, nameSlide } from './slides.js';
+import { RULES, nameSlide, wheelsFit } from './slides.js';
 
-const L = { hip: 23, knee: 25, ankle: 27, heel: 29, toe: 31 }, R = { hip: 24, knee: 26, ankle: 28, heel: 30, toe: 32 };
+const L = { shoulder: 11, hip: 23, knee: 25, ankle: 27, heel: 29, toe: 31 }, R = { shoulder: 12, hip: 24, knee: 26, ankle: 28, heel: 30, toe: 32 };
 const median = (a) => { const s = [...a].sort((x, y) => x - y); return s[s.length >> 1]; };
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+// The pose model's heel and toe points of a flat skate are not level: the toe reads this much lower (in leg lengths).
+const FLAT_DROP = 0.09;
+const SKATE = 0.28; // heel point to toe point, in leg lengths
 const IDLE_FRAMES = 90; // frames of cone history kept while nobody is sliding
 
 // Body measurements for one frame, from the 33 pose points in pixels.
@@ -20,7 +23,10 @@ export function measurePose(p, slope = 0) {
     leg,
     lift: (p[S.ankle].y - p[F.ankle].y - slope * (p[S.ankle].x - p[F.ankle].x)) / leg,
     across: Math.abs(p[S.toe].x - p[S.heel].x) / leg,
-    pitch: (p[S.toe].y - p[S.heel].y) / leg,
+    wheels: (Math.asin(Math.max(-1, Math.min(1, ((p[S.toe].y - p[S.heel].y) / leg - FLAT_DROP) / SKATE))) * 180) / Math.PI,
+    // > 0: the sliding leg is on the right-hand side of the body in the picture. If the pose model swaps left and
+    // right, it swaps the whole body, so this stays correct.
+    reach: (p[S.hip].x - p[F.hip].x + p[S.shoulder].x - p[F.shoulder].x) / leg,
     upright: (p[S.ankle].y - hipY) / leg, // near 0 when sitting or lying on the floor
     foot: { x: (p[S.heel].x + p[S.toe].x) / 2, y: Math.max(p[S.heel].y, p[S.toe].y) + 0.04 * leg }, // under the wheels
   };
@@ -101,10 +107,10 @@ export class SlideJudge {
   #follow(i) {
     const r = this.rules, a = this.active, { t, m } = this.frames[i];
     // The skate on the floor is suddenly off its path: a hop or a fall. The pose model can be wrong for a single
-    // frame, so it takes two close together, and the slide then ended before the first one.
+    // frame, so it takes two in a row, and the slide then ended before the first one.
     // Left and right are not compared, because the pose model swaps them when the legs overlap.
     if (m && this.#leftPath(i)) {
-      if (a.broke != null && t - this.frames[a.broke].t <= r.breakMs) { a.last = Math.min(a.last, a.broke - 1); this.#close(); } else a.broke = i;
+      if (a.broke === i - 1) this.#close(); else a.broke = i;
       return;
     }
     const ok = m && m.lift >= r.liftKeep && !(this.ground.ready && this.#speed(i) < r.minSpeed);
@@ -166,11 +172,28 @@ export class SlideJudge {
     if ((this.frames[to].t - this.frames[from].t) / Math.max(1, to - from) > this.rules.maxGapMs) return null;
     const z = this.#depth(from, to);
     if (z == null) return null;
-    const a = this.#at(from, z, 0, to), b = this.#at(to, z, from, to);
-    if (a == null || b == null) return null;
-    const pitches = this.frames.slice(from, to + 1).filter((f) => f.m).map((f) => f.m.pitch);
-    const slide = nameSlide(median(pitches));
-    return slide && { name: slide.name, metres: Math.abs(b - a) };
+    const metres = (i, j) => {
+      const a = this.#at(i, z, 0, to), b = this.#at(j, z, from, to);
+      return a == null || b == null ? null : b - a;
+    };
+    const travel = metres(from, to);
+    if (travel == null) return null;
+    const middle = (key) => median(this.frames.slice(from, to + 1).filter((f) => f.m).map((f) => f.m[key]));
+    const edge = middle('reach') * travel > 0 ? 'inside' : 'outside';
+    const slide = nameSlide(edge, middle('wheels'));
+    if (!slide) return null;
+    // Leave out the metres before the wheels were lifted and after they came down.
+    const fits = (i) => {
+      const w = [i - 1, i, i + 1].filter((j) => j >= from && j <= to && this.frames[j].m).map((j) => this.frames[j].m.wheels);
+      return w.length > 0 && wheelsFit(slide, median(w));
+    };
+    let a = from, b = to;
+    if (!wheelsFit(slide, 0)) {
+      while (a < b && !fits(a)) a++;
+      while (b > a && !fits(b)) b--;
+    }
+    const d = metres(a, b);
+    return d == null ? null : { name: slide.name, metres: Math.abs(d), edge, wheels: middle('wheels') };
   }
 
   // A live camera can run for hours: drop old frames while nothing is being measured.
