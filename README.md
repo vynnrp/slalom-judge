@@ -12,7 +12,12 @@ Rules follow the World Skate Inline Freestyle Rulebook 2026, chapter 9 and Appen
 Press **เปิดวิดีโอ** for a clip or **กล้อง** for the live camera. A clip is the more exact of the two: it plays as slowly as the
 device needs so that no frame is missed. The live camera skips frames when the device is slow.
 
-**Replay.** When a clip has been measured, it can be played again at 1×, ½× or ¼×. The bar shows where each slide is, ▶ beside a name plays only that slide,
+**Many skaters in one video.** Clips joined together and long recordings both work. Only one name and one distance show at a time, for the skater
+who is on. They go away when the video cuts to another clip, the camera finds somebody else, the cones were out of the picture for a second, or 5 seconds after the slide.
+Nothing measured for one skater is used for the next. The app does not recognise faces: a slide gets a number, not a skater's name. Parts where nothing
+happens are played faster.
+
+**Replay.** When a clip has been measured, it can be played again at 1×, ½× or ¼×. **‹ ›** go to the slide before and after. The bar shows where each slide is, ▶ beside a name plays only that slide,
 and the metres count up with the picture. The live camera is recorded while it runs: **หยุดและดูซ้ำ** stops it, measures the recording and opens the replay.
 The recording stays in the browser and is gone when another video is opened. If there has been no slide for a minute, it starts again.
 
@@ -83,6 +88,7 @@ src/slides.js   the rulebook's list, and the rules for each slide (edit this one
 src/judge.js    start, end and distance of a slide
 src/cones.js    finds and numbers the cones
 src/ground.js   works out the camera and turns picture points into metres
+src/scene.js    notices when the video moves on to another skater
 src/app.js      screen, camera, video and replay
 test/           npm test; the four clips as body points and cone boxes, without pictures
 vendor/, models/  MediaPipe Tasks Vision 0.10.14 and its pose model (Apache 2.0)

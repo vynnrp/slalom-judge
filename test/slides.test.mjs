@@ -13,21 +13,22 @@ const clip = (n) => JSON.parse(fs.readFileSync(new URL(`./fixtures/fast-slide-${
 const POINTS = [11, 12, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32]; // the pose points kept in the clips
 const at = (n) => POINTS.indexOf(n);
 
-function paint(width, height, boxes, colour = [90, 220, 40]) {
-  const px = new Uint8ClampedArray(width * height * 4).fill(128);
+function paint(width, height, boxes, colour = [90, 220, 40], back = 128) {
+  const px = new Uint8ClampedArray(width * height * 4).fill(back);
   for (const [x, y, w, h] of boxes) for (let r = y; r < y + h; r++) for (let c = x; c < x + w; c++) px.set(colour, (r * width + c) * 4);
   return px;
 }
 
 function judge({ width, height, frames }, change = (f) => f) {
-  const j = new SlideJudge(width, height), live = [];
+  const j = new SlideJudge(width, height), live = [], shown = [], quiet = [];
   for (const f of frames.map(change)) {
     let body = null;
     if (f.body) { body = Array.from({ length: 33 }, () => ({ x: 0, y: 0 })); f.body.forEach(([x, y], i) => { body[POINTS[i]] = { x, y }; }); }
-    live.push(j.update(f.t, body, paint(width, height, f.cones)));
+    live.push(j.update(f.t, body, paint(width, height, f.cones, undefined, f.back)));
+    shown.push(j.current.length); quiet.push(j.quiet);
   }
   j.finish();
-  return { results: j.results, live };
+  return { results: j.results, live, shown, quiet };
 }
 
 // Frames read by eye from the video: the free leg leaves the floor, and it (or the skater) comes down.
@@ -215,4 +216,91 @@ test('rolling on two skates is not a slide', () => {
 
 test('two legs need 2 m', () => {
   assert.deepEqual(judge(madeUp({ ...TWO[0][1], seconds: 0.4 })).results, []);
+});
+
+// ---- long recordings with several skaters ----
+// Clips one after another. between: ms from the last frame of one to the first of the next, and frames to put there.
+function join(clips, between, filler = () => []) {
+  const frames = [], starts = [];
+  for (const [n, c] of clips.entries()) {
+    const t0 = n ? frames.at(-1).t + between : 0;
+    if (n) frames.push(...filler(frames.at(-1), t0, c.frames[0]));
+    starts.push(t0);
+    frames.push(...c.frames.map((f) => ({ ...f, t: f.t - c.frames[0].t + t0 })));
+  }
+  return { ...clips[0], frames, starts };
+}
+const fill = (make) => (last, t1, next) => {
+  const out = [];
+  for (let t = last.t + 33; t < t1; t += 33) out.push({ ...make(last, next, t1 - t), t });
+  return out;
+};
+const alone = Object.fromEntries(CLIPS.map(({ n }) => [n, judge(clip(n)).results[0].metres]));
+
+// Every slide keeps the metres it has in its own clip, and nothing of the last skater shows once the next one is there.
+function checkRuns(joined, order, freshAt = joined.starts) {
+  const { results, shown } = judge(joined);
+  assert.deepEqual(results.map((r) => r.name), order.map(() => 'Fast Slide'));
+  order.forEach((n, i) => assert.ok(Math.abs(results[i].metres - alone[n]) < 0.3, `IMG_${n}: ${results[i].metres} m, alone ${alone[n]} m`));
+  assert.equal(new Set(results.map((r) => r.run)).size, order.length, 'one run each');
+  freshAt.forEach((t, i) => { const k = joined.frames.findIndex((f) => f.t >= t); assert.equal(shown[k], 0, `run ${i + 1} starts with old results`); });
+  results.slice(1).forEach((r, i) => assert.ok(results[i].run.until <= r.start && results[i].run.until >= results[i].end));
+}
+
+const ORDER = [8137, 8135, 8136, 8138, 8135];
+
+test('clips joined without a pause: the picture changes, so the last result goes at once', () => {
+  const clips = ORDER.map((n, i) => ({ ...clip(n), frames: clip(n).frames.map((f) => ({ ...f, back: i % 2 ? 60 : 128 })) }));
+  checkRuns(join(clips, 33), ORDER);
+});
+
+test('one recording: nobody in the picture between two skaters', () => {
+  checkRuns(join(ORDER.map(clip), 1500, fill(() => ({ body: null, cones: [] }))), ORDER);
+});
+
+test('one recording: the camera turns away from the cones to fetch the next skater', () => {
+  checkRuns(join(ORDER.map(clip), 1500, fill((last, next, left) => ({ body: (left > 500 ? last : next).body, cones: [] }))), ORDER);
+});
+
+test('one recording: the pose model moves over to somebody else who stands in the picture', () => {
+  const { shown, results } = judge(join([clip(8138), clip(8135)], 1500, fill((last) => ({ body: last.body.map(([x, y]) => [x + (last.body[at(23)][0] > 0.5 ? -0.6 : 0.6), y]), cones: last.cones }))));
+  assert.equal(results.length, 2);
+  assert.notEqual(results[0].run, results[1].run);
+  assert.equal(shown[clip(8138).frames.length + 15], 0);
+});
+
+test('one recording: the next skater looks just like the last one, so the result goes after 5 seconds', () => {
+  const j = join([clip(8138), clip(8138)], 7000, fill((last) => last));
+  const { shown } = judge(j), at = (t) => shown[j.frames.findIndex((f) => f.t >= t)];
+  assert.equal(at(4000), 1);
+  assert.equal(at(6500), 0);
+});
+
+test('a fall does not start a new run', () => {
+  const { results, shown } = judge(clip(8136));
+  assert.equal(results.length, 1);
+  assert.equal(shown.at(-1), 1);
+});
+
+test('two slides by one skater, a second apart, stay together', () => {
+  const { left, right } = TWO[0][1], a = madeUp({ left, right }), last = a.frames.at(-1);
+  const roll = madeUp({ left: { x: -0.2, along: 0.3 }, right: { x: 0.2, along: 0.3 }, seconds: 3 }).frames;
+  const frames = roll.map((f, i) => (i < 30 || i > 60 ? { ...f, body: last.body } : f));
+  const { results } = judge({ ...a, frames });
+  assert.equal(results.length, 2);
+  assert.equal(results[0].run, results[1].run);
+});
+
+test('only the parts where nothing happens are hurried through', () => {
+  const j = join([clip(8138), clip(8135)], 4000, fill((last) => last)), { quiet } = judge(j);
+  j.frames.forEach((f, i) => {
+    if (f.t > 3000 && f.t < j.starts[1]) assert.ok(quiet[i], `${f.t} ms`);
+    if (f.t < 1000 || f.t > j.starts[1] + 200) assert.ok(!quiet[i], `${f.t} ms`);
+  });
+});
+
+test('a long recording does not pile up: old frames are dropped', () => {
+  const j = new SlideJudge(360, 640), px = paint(360, 640, []);
+  for (let i = 0; i < 1000; i++) j.update(i * 33, null, px);
+  assert.ok(j.frames.length < 200 && j.ground.frames.length === j.frames.length);
 });

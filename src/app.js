@@ -1,7 +1,7 @@
 import { FilesetResolver, PoseLandmarker } from '../vendor/tasks-vision/vision_bundle.mjs';
 import { CONE_COLOURS } from './cones.js';
 import { SlideJudge } from './judge.js';
-import { RULEBOOK, rankOf } from './slides.js';
+import { RULEBOOK, RULES, rankOf } from './slides.js';
 
 const $ = (id) => document.getElementById(id);
 const video = $('video');
@@ -9,8 +9,6 @@ const frame = document.createElement('canvas'); // the picture being judged, for
 const frameCtx = frame.getContext('2d');
 const canvas = document.createElement('canvas'); // the same picture, smaller, for finding the cones
 const ctx = canvas.getContext('2d', { willReadFrequently: true });
-
-const NEW_RUN_MS = 5000; // live camera: a slide this long after the last one belongs to the next run
 
 let pose = null, judge = null, run = 0;
 let poseClock = 0; // the pose model needs a clock that only moves forward, across videos too
@@ -37,14 +35,12 @@ function row(name, slide) {
   return r;
 }
 
-// While measuring: plain text, replaced on every frame.
+// While measuring: one slide at a time, of the skater who is on now. Plain text, replaced on every frame.
 function showLive(current) {
-  let slides = judge?.results ?? [];
-  if (video.srcObject && slides.length) {
-    const latest = current ? performance.now() : slides.at(-1).end;
-    slides = slides.filter((s, i) => (slides[i + 1]?.start ?? latest) - s.end < NEW_RUN_MS && latest - s.end < NEW_RUN_MS * 2);
-  }
-  $('results').replaceChildren(...[...slides, ...(current ? [current] : [])].map((s) => row(make('span', 'name', guess(s)), s)));
+  const last = judge?.current.at(-1);
+  // A real result is not pushed away by something that may turn out to be no slide at all.
+  const s = current && (!last || current.metres >= RULES.minMetres) ? current : last;
+  $('results').replaceChildren(...(s ? [row(make('span', 'name', guess(s)), s)] : []));
 }
 
 const guess = (s) => (s.name ? s.name + (s.sure ? '' : ' ?') : 'ท่า ?');
@@ -72,18 +68,18 @@ function nameMenu(slide) {
 
 // ---------------- replay ----------------
 const SPEEDS = [1, 0.5, 0.25];
-let replay = null; // { end, rows: [{ slide, metres }], stopAt, speed }
+const LAST_PICTURE = 40; // ms; stop this long before the next skater's first picture
+let replay = null; // { end, rows: [{ slide, el, metres }], at, one, speed }; at: number of the slide shown, one: play only this slide
 
 function startReplay(end) {
   const rows = judge.results.map((slide) => {
     const again = make('button', 'again', '\u25B6\uFE0E'), r = row(nameMenu(slide), slide);
     again.setAttribute('aria-label', 'เล่นท่านี้ซ้ำ');
-    again.onclick = () => playSlide(slide);
+    again.onclick = () => playSlide();
     r.prepend(again);
     return { slide, el: r, metres: r.querySelector('.metres') };
   });
-  $('results').replaceChildren(...rows.map((r) => r.el));
-  replay = { end, rows, stopAt: null, speed: replay?.speed ?? 1 };
+  replay = { end, rows, at: rows.length - 1, one: null, speed: replay?.speed ?? 1 };
   $('seek').max = end / 1000; $('seek').value = end / 1000;
   $('marks').replaceChildren(...rows.map(({ slide }) => {
     const m = document.createElement('span');
@@ -91,7 +87,9 @@ function startReplay(end) {
     return m;
   }));
   $('replay').hidden = false;
+  $('pick').hidden = rows.length < 2;
   setSpeed(replay.speed);
+  if (rows.length > 1) goTo(0); else drawReplay();
 }
 
 function setSpeed(v) {
@@ -101,36 +99,61 @@ function setSpeed(v) {
 
 const play = () => video.play().catch(() => { /* paused again before it began */ });
 
-function playSlide(slide) {
-  replay.stopAt = Math.min(replay.end, slide.end + 400);
-  video.currentTime = Math.max(0, slide.start - 300) / 1000;
+// Stop at the end of a slide, where its full metres show.
+function goTo(n) {
+  const slide = replay.rows[n]?.slide;
+  if (!slide) return;
+  replay.at = n; replay.one = slide;
+  video.pause();
+  video.currentTime = slide.end / 1000;
+  drawReplay();
+}
+
+function playSlide() {
+  const { slide } = replay.rows[replay.at];
+  replay.one = slide;
+  video.currentTime = Math.max(0, slide.run.from, slide.start - 300) / 1000;
   play();
 }
 
-// Slides still to come show their full metres; the one being played counts up.
+// Which slide belongs to this moment: the last one that has begun, until the next skater is on. -1: none.
+function slideAt(t) {
+  const n = replay.rows.findLastIndex(({ slide }) => slide.start <= t);
+  return n >= 0 && t < replay.rows[n].slide.run.until ? n : -1;
+}
+
 function drawReplay() {
   if (!replay) return;
   const t = video.currentTime * 1000;
   if (document.activeElement !== $('seek') || !video.paused) $('seek').value = t / 1000;
-  for (const { slide, metres } of replay.rows) {
-    const now = t < slide.start || t > slide.end ? null : slide.path.findLast((p) => p.t <= t);
-    metres.textContent = metresText(now ? now.metres : slide.metres);
+  const n = replay.one ? replay.at : slideAt(t), shown = replay.rows[n];
+  if (shown) {
+    replay.at = n;
+    const { slide, metres } = shown;
+    // Counts up while the slide is played.
+    metres.textContent = metresText(t >= slide.end ? slide.metres : slide.path.findLast((p) => p.t <= t)?.metres ?? 0);
   }
+  // Only when it changes, or an open menu of names would close.
+  if ($('results').firstElementChild !== (shown?.el ?? null)) $('results').replaceChildren(...(shown ? [shown.el] : []));
+  $('number').textContent = `${replay.at + 1} / ${replay.rows.length}`;
+  $('before').disabled = replay.at <= 0; $('after').disabled = replay.at >= replay.rows.length - 1;
   $('play').classList.toggle('playing', !video.paused);
   $('play').setAttribute('aria-label', video.paused ? 'เล่น' : 'หยุด');
   if (video.paused) return;
-  if (replay.stopAt != null && t >= replay.stopAt) { replay.stopAt = null; video.pause(); }
+  if (replay.one && t >= Math.min(replay.end, replay.one.end + 400, replay.one.run.until - LAST_PICTURE)) video.pause();
   requestAnimationFrame(drawReplay);
 }
 for (const e of ['play', 'pause', 'seeked', 'ended']) video.addEventListener(e, drawReplay);
 
+$('before').onclick = () => goTo(replay.at - 1);
+$('after').onclick = () => goTo(replay.at + 1);
 $('play').onclick = () => {
-  replay.stopAt = null;
+  replay.one = null;
   if (!video.paused) { video.pause(); return; }
   if (video.ended || video.currentTime * 1000 >= replay.end - 50) video.currentTime = 0;
   play();
 };
-$('seek').oninput = () => { replay.stopAt = null; video.pause(); video.currentTime = Number($('seek').value); };
+$('seek').oninput = () => { replay.one = null; video.pause(); video.currentTime = Number($('seek').value); };
 $('speed').onclick = () => setSpeed(SPEEDS[(SPEEDS.indexOf(replay.speed) + 1) % SPEEDS.length]);
 
 // ---------------- one frame ----------------
@@ -154,8 +177,22 @@ function processFrame(t) {
   ctx.drawImage(frame, 0, 0, canvas.width, canvas.height);
   const current = judge.update(t, landmarks, ctx.getImageData(0, 0, canvas.width, canvas.height).data);
   showLive(current);
-  say(judge.tooSlow ? 'เครื่องประมวลผลไม่ทัน ถ่ายเป็นวิดีโอแล้วกดเปิดวิดีโอแทน' : !landmarks ? 'ไม่พบผู้เล่น' : !judge.conesSeen ? 'ไม่เห็นโคน วัดระยะไม่ได้' : '');
+  // Hurrying through a part of a clip where nothing happens also leaves out pictures; that is fine.
+  say(judge.tooSlow && video.srcObject ? 'เครื่องประมวลผลไม่ทัน ถ่ายเป็นวิดีโอแล้วกดเปิดวิดีโอแทน' : !landmarks ? 'ไม่พบผู้เล่น' : !judge.conesSeen ? 'ไม่เห็นโคน วัดระยะไม่ได้' : '');
 }
+
+// The screen must not switch itself off while a long video is measured or filmed.
+let awake = null;
+async function stayAwake(on) {
+  try {
+    if (!on) { await awake?.release(); awake = null; } else if (!awake || awake.released) awake = await navigator.wakeLock?.request('screen');
+  } catch { /* not allowed now: the app works without it */ }
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || !judge || replay) return;
+  stayAwake(true);
+  if (video.paused && !video.ended) play(); // coming back from another app: go on measuring
+});
 
 // Calls back once for every new picture the video shows.
 function onNextFrame(fn) {
@@ -170,8 +207,8 @@ function stop() {
   video.srcObject?.getTracks().forEach((t) => t.stop());
   video.srcObject = null;
   if (video.src) { URL.revokeObjectURL(video.src); video.removeAttribute('src'); }
-  judge = null; replay = null; $('replay').hidden = true; $('noCones').close(); showLive(null); say('');
-  recorder = null; $('camera').textContent = 'กล้อง';
+  judge = null; replay = null; $('replay').hidden = $('pick').hidden = true; $('noCones').close(); showLive(null); say('');
+  recorder = null; $('camera').textContent = 'กล้อง'; stayAwake(false);
 }
 
 const loaded = () => new Promise((ok, no) => {
@@ -223,6 +260,7 @@ async function useCamera() {
     await loaded();
   } catch { if (me === run) say('เปิดกล้องไม่ได้'); return; }
   setUpJudge();
+  stayAwake(true);
   record(video.srcObject);
   $('camera').textContent = recorder ? 'หยุดและดูซ้ำ' : 'หยุด';
   const step = () => {
@@ -246,11 +284,16 @@ async function useFile(file) {
     await loaded();
     if (me !== run) return;
     setUpJudge();
+    stayAwake(true);
     // A slide lasts about a second, so no frame may be missed: play the clip only as fast as this device can analyse it.
     detect(); // the first call also warms the model up
     const t0 = performance.now(); detect(); detect();
     let cost = (performance.now() - t0) / 2 + 15;
-    const pace = () => { video.playbackRate = Math.max(0.1, Math.min(1, 33 / (cost * 1.5))); };
+    // Where nothing happens, a picture every tenth of a second is enough to see somebody come.
+    const pace = () => {
+      const [gap, most] = judge.quiet ? [100, 4] : [33, 1];
+      video.playbackRate = Math.max(0.1, Math.min(most, gap / (cost * 1.5)));
+    };
     pace();
     let last = -1;
     const step = (t) => {
@@ -266,10 +309,10 @@ async function useFile(file) {
     };
     video.onended = () => {
       if (me !== run || replay) return;
-      judge.finish();
+      judge.finish(); stayAwake(false);
       startReplay(Math.max(last, video.currentTime * 1000));
-      say(judge.results.length || !judge.ground.ready ? '' : 'ไม่พบท่าสไลด์');
-      if (!judge.ground.ready) $('noCones').showModal();
+      say(judge.results.length || !judge.measurable ? '' : 'ไม่พบท่าสไลด์');
+      if (!judge.measurable) $('noCones').showModal();
     };
     onNextFrame(step);
     await video.play();
