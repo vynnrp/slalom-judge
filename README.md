@@ -1,6 +1,6 @@
 # Slide Judge
 
-Names an inline freestyle slide and shows how many metres it went. That is all the screen shows: the slide's name and the metres.
+Names an inline freestyle slide and shows how many metres it went. The slide's name, its rank in the rulebook (A hardest to E) and the metres are shown on top of the video.
 Rules follow the World Skate Inline Freestyle Rulebook 2026, chapter 9 and Appendix C.
 
 ## Open the app
@@ -11,6 +11,14 @@ Rules follow the World Skate Inline Freestyle Rulebook 2026, chapter 9 and Appen
 
 Press **เปิดวิดีโอ** for a clip or **กล้อง** for the live camera. A clip is the more exact of the two: it plays as slowly as the
 device needs so that no frame is missed. The live camera skips frames when the device is slow.
+
+**Replay.** When a clip has been measured, it can be played again at 1×, ½× or ¼×. The bar shows where each slide is, ▶ beside a name plays only that slide,
+and the metres count up with the picture. The live camera is recorded while it runs: **หยุดและดูซ้ำ** stops it, measures the recording and opens the replay.
+The recording stays in the browser and is gone when another video is opened. If there has been no slide for a minute, it starts again.
+
+**Correcting a name.** Tap the name to choose from all 86 slides in the rulebook. The metres stay the same.
+
+**Without cones** the app shows "Cones can't be detected. Unable to calculate meters."
 
 **Filming:** the cones must be in the picture beside the skater, 1 m apart, on the camera's side of the lane, and green, yellow or
 purple. Stand or sit in one place and turn the camera to follow the skater. Keep the whole body in the picture.
@@ -23,18 +31,22 @@ The distance starts when all of these hold, and ends when the free leg comes dow
 2. the skate on the floor is turned sideways
 3. the skater is moving
 
-The name comes from two things:
+That is for slides on one leg. A slide on two legs starts when at least one skate is turned sideways and the skater is moving, and needs 2 m.
 
-* **Edge.** The leg on the side the skater travels towards slides on its inside edge. The other leg, reaching across the body, slides on its outside edge.
-* **Wheel angle of the sliding skate.** Within 30 degrees of level is all four wheels; more is the toe wheel (heel lifted) or the heel wheel (toe lifted).
-  For toe and heel slides only the metres done with the wheels lifted count.
+The name comes from the legs on the floor, the edge, the wheel angle, crossed legs and whether the other skate rolls:
 
-| | Four wheels | Toe wheel | Heel wheel |
-|---|---|---|---|
-| **Inside** | Fast Slide (B) | Toe Fast (A) | Heel Fast (A) |
-| **Outside** | Back Slide (B) | Toe Back Slide (A) | Heel Back Slide (A) |
+* **Edge.** The leg on the side the skater travels towards slides on its inside edge. The other leg slides on its outside edge.
+* **Wheel angle.** Within 30 degrees of level is all four wheels; more is the toe wheel (heel lifted) or the heel wheel (toe lifted).
+  For one-leg toe and heel slides only the metres done with the wheels lifted count.
 
-Only Fast Slide has been checked against real clips. The others are tested with altered copies of those clips.
+| | Names the app can give |
+|---|---|
+| Checked on real clips | Fast Slide |
+| One leg, tested on altered clips | Toe Fast, Heel Fast, Back Slide, Heel/Toe Back Slide |
+| Two legs, tested on made-up poses only | Powerslide, 5W and 2W Powerslide, Soul, Heel/Toe Soul, Fast Wheel, Toe and Heel Fast Wheel, Acid, 5W and 2W Acid, Cross Acid, 2W Cross Acid, Cross Acid Toe, Parallel, 2W Parallel |
+
+Everything except Fast Slide is shown with a question mark until the judge picks the name. The other rulebook slides (all Forward and Backward ones, Magic, Cowboy,
+Torque, Barrow, Mistrial, Unity / Savannah and the crossed Parallels) are measured but shown as "ท่า ?", for the judge to name. Clips of them are needed to do more.
 
 The limits for each rule are in `src/slides.js`, with a comment on each. That is the file to edit when a rule changes.
 
@@ -57,9 +69,9 @@ These have not been compared with a tape measure. Repeated runs differ by up to 
 
 ## Known limits
 
-* Every slide on one leg gets one of the six names above; Torque is not told apart from Back Slide. Slides on two legs are not measured.
+* 4W Torque looks like Back Slide to the app. Other unnamed slides can also be mistaken for one of the names above.
 * A hand on the floor or a fall makes a slide void (rulebook 9.6). The app ends the distance there but does not mark it void.
-* Slides under 2 m (rulebook 9.5.2.1) are still shown. Under 1 m they are not.
+* One-leg slides under 2 m (rulebook 9.5.2.1) are still shown. Under 1 m they are not.
 * The start and end lines of the slide area are not known to the app, so distance outside the area is counted too.
 * Below about 20 frames per second the start and end are less exact, and a hop after a fall can be added to the distance.
   Below about 11 the app shows no metres and asks for a video instead.
@@ -67,11 +79,11 @@ These have not been compared with a tape measure. Repeated runs differ by up to 
 ## Files
 
 ```
-src/slides.js   the slides and their rules (edit this one)
+src/slides.js   the rulebook's list, and the rules for each slide (edit this one)
 src/judge.js    start, end and distance of a slide
 src/cones.js    finds and numbers the cones
 src/ground.js   works out the camera and turns picture points into metres
-src/app.js      screen, camera and video
+src/app.js      screen, camera, video and replay
 test/           npm test; the four clips as body points and cone boxes, without pictures
 vendor/, models/  MediaPipe Tasks Vision 0.10.14 and its pose model (Apache 2.0)
 ```
