@@ -25,6 +25,9 @@ export const RULES = {
   twoStartSpeed: 1.5, // m/s, at the start
   twoMinMetres: 2,    // rulebook 9.5.2.1
   minMetres: 1,       // shorter than this is not reported
+  // Long recordings with many skaters. A slide belongs to the next run when somebody else is seen (src/scene.js), or after:
+  holdMs: 5000,       // this long without a slide
+  conesLostMs: 1000,  // or the cones were out of the picture this long
 };
 
 // Every slide in the rulebook 2026, Appendix C: family, then technical level, hardest first.

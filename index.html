@@ -17,6 +17,11 @@
     <section id="results" aria-live="polite"></section>
     <p id="status" role="status">กำลังโหลด…</p>
   </main>
+  <div id="pick" hidden>
+    <button id="before" aria-label="ท่าก่อนหน้า">‹</button>
+    <span id="number" aria-live="polite"></span>
+    <button id="after" aria-label="ท่าถัดไป">›</button>
+  </div>
   <div id="replay" hidden>
     <button id="play" aria-label="เล่น"></button>
     <div id="track"><div id="marks"></div><input id="seek" type="range" min="0" max="1" step="0.001" value="0" aria-label="ตำแหน่งในวิดีโอ"></div>
