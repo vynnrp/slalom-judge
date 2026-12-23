@@ -1,6 +1,7 @@
 import { FilesetResolver, PoseLandmarker } from '../vendor/tasks-vision/vision_bundle.mjs';
 import { CONE_COLOURS } from './cones.js';
 import { SlideJudge } from './judge.js';
+import { RULEBOOK, rankOf } from './slides.js';
 
 const $ = (id) => document.getElementById(id);
 const video = $('video');
@@ -27,20 +28,110 @@ async function loadPose() {
 }
 
 // ---------------- what the judge sees ----------------
-function show(current) {
+const metresText = (m) => `~${Math.round(m * 2) / 2} ม.`; // to the nearest half metre: the cones do not give more
+const make = (tag, className, text = '') => Object.assign(document.createElement(tag), { className, textContent: text });
+
+function row(name, slide) {
+  const r = make('div', 'slide');
+  r.append(name, make('span', 'rank', rankOf(slide.name)), make('span', 'metres', metresText(slide.metres)));
+  return r;
+}
+
+// While measuring: plain text, replaced on every frame.
+function showLive(current) {
   let slides = judge?.results ?? [];
   if (video.srcObject && slides.length) {
     const latest = current ? performance.now() : slides.at(-1).end;
     slides = slides.filter((s, i) => (slides[i + 1]?.start ?? latest) - s.end < NEW_RUN_MS && latest - s.end < NEW_RUN_MS * 2);
   }
-  $('results').replaceChildren(...[...slides, ...(current ? [current] : [])].map((s) => {
-    const row = document.createElement('div'), name = document.createElement('span'), metres = document.createElement('span');
-    row.className = 'slide'; metres.className = 'metres';
-    name.textContent = s.name; metres.textContent = `~${Math.round(s.metres * 2) / 2} ม.`; // to the nearest half metre: the cones do not give more
-    row.append(name, metres);
-    return row;
-  }));
+  $('results').replaceChildren(...[...slides, ...(current ? [current] : [])].map((s) => row(make('span', 'name', guess(s)), s)));
 }
+
+const guess = (s) => (s.name ? s.name + (s.sure ? '' : ' ?') : 'ท่า ?');
+
+// The name as a menu of every slide in the rulebook. The app's own guess comes first.
+function nameMenu(slide) {
+  const menu = make('select', 'name');
+  menu.setAttribute('aria-label', 'ชื่อท่า');
+  menu.append(new Option(guess(slide), ''));
+  for (const [family, levels] of Object.entries(RULEBOOK)) {
+    const group = document.createElement('optgroup');
+    group.label = family;
+    for (const [level, names] of Object.entries(levels)) for (const n of names) group.append(new Option(`${n} (${level})`, n));
+    menu.append(group);
+  }
+  menu.onchange = () => {
+    if (!menu.value) return;
+    slide.name = menu.value; slide.sure = true;
+    menu.options[0].text = slide.name; // without the level: the badge next to it shows that
+    menu.parentElement.querySelector('.rank').textContent = rankOf(slide.name);
+    menu.selectedIndex = 0;
+  };
+  return menu;
+}
+
+// ---------------- replay ----------------
+const SPEEDS = [1, 0.5, 0.25];
+let replay = null; // { end, rows: [{ slide, metres }], stopAt, speed }
+
+function startReplay(end) {
+  const rows = judge.results.map((slide) => {
+    const again = make('button', 'again', '\u25B6\uFE0E'), r = row(nameMenu(slide), slide);
+    again.setAttribute('aria-label', 'เล่นท่านี้ซ้ำ');
+    again.onclick = () => playSlide(slide);
+    r.prepend(again);
+    return { slide, el: r, metres: r.querySelector('.metres') };
+  });
+  $('results').replaceChildren(...rows.map((r) => r.el));
+  replay = { end, rows, stopAt: null, speed: replay?.speed ?? 1 };
+  $('seek').max = end / 1000; $('seek').value = end / 1000;
+  $('marks').replaceChildren(...rows.map(({ slide }) => {
+    const m = document.createElement('span');
+    m.style.left = `${(slide.start / end) * 100}%`; m.style.width = `${((slide.end - slide.start) / end) * 100}%`;
+    return m;
+  }));
+  $('replay').hidden = false;
+  setSpeed(replay.speed);
+}
+
+function setSpeed(v) {
+  replay.speed = v; video.playbackRate = v;
+  $('speed').textContent = { 1: '1×', 0.5: '½×', 0.25: '¼×' }[v];
+}
+
+const play = () => video.play().catch(() => { /* paused again before it began */ });
+
+function playSlide(slide) {
+  replay.stopAt = Math.min(replay.end, slide.end + 400);
+  video.currentTime = Math.max(0, slide.start - 300) / 1000;
+  play();
+}
+
+// Slides still to come show their full metres; the one being played counts up.
+function drawReplay() {
+  if (!replay) return;
+  const t = video.currentTime * 1000;
+  if (document.activeElement !== $('seek') || !video.paused) $('seek').value = t / 1000;
+  for (const { slide, metres } of replay.rows) {
+    const now = t < slide.start || t > slide.end ? null : slide.path.findLast((p) => p.t <= t);
+    metres.textContent = metresText(now ? now.metres : slide.metres);
+  }
+  $('play').classList.toggle('playing', !video.paused);
+  $('play').setAttribute('aria-label', video.paused ? 'เล่น' : 'หยุด');
+  if (video.paused) return;
+  if (replay.stopAt != null && t >= replay.stopAt) { replay.stopAt = null; video.pause(); }
+  requestAnimationFrame(drawReplay);
+}
+for (const e of ['play', 'pause', 'seeked', 'ended']) video.addEventListener(e, drawReplay);
+
+$('play').onclick = () => {
+  replay.stopAt = null;
+  if (!video.paused) { video.pause(); return; }
+  if (video.ended || video.currentTime * 1000 >= replay.end - 50) video.currentTime = 0;
+  play();
+};
+$('seek').oninput = () => { replay.stopAt = null; video.pause(); video.currentTime = Number($('seek').value); };
+$('speed').onclick = () => setSpeed(SPEEDS[(SPEEDS.indexOf(replay.speed) + 1) % SPEEDS.length]);
 
 // ---------------- one frame ----------------
 function setUpJudge() {
@@ -62,7 +153,7 @@ function processFrame(t) {
   const landmarks = detect();
   ctx.drawImage(frame, 0, 0, canvas.width, canvas.height);
   const current = judge.update(t, landmarks, ctx.getImageData(0, 0, canvas.width, canvas.height).data);
-  show(current);
+  showLive(current);
   say(judge.tooSlow ? 'เครื่องประมวลผลไม่ทัน ถ่ายเป็นวิดีโอแล้วกดเปิดวิดีโอแทน' : !landmarks ? 'ไม่พบผู้เล่น' : !judge.conesSeen ? 'ไม่เห็นโคน วัดระยะไม่ได้' : '');
 }
 
@@ -79,7 +170,8 @@ function stop() {
   video.srcObject?.getTracks().forEach((t) => t.stop());
   video.srcObject = null;
   if (video.src) { URL.revokeObjectURL(video.src); video.removeAttribute('src'); }
-  judge = null; show(null); say('');
+  judge = null; replay = null; $('replay').hidden = true; $('noCones').close(); showLive(null); say('');
+  recorder = null; $('camera').textContent = 'กล้อง';
 }
 
 const loaded = () => new Promise((ok, no) => {
@@ -88,7 +180,38 @@ const loaded = () => new Promise((ok, no) => {
   video.onerror = () => no(new Error('เปิดวิดีโอนี้ไม่ได้'));
 });
 
+// ---- the live camera is recorded, so the run can be replayed ----
+const KEEP_MS = 60000; // a recording this long without any slide is thrown away and started again
+let recorder = null; // { media, parts, began }
+
+function record(stream) {
+  recorder = null;
+  if (!window.MediaRecorder) return;
+  try {
+    const media = new MediaRecorder(stream), mine = { media, parts: [], began: performance.now() };
+    media.ondataavailable = (e) => { if (e.data.size) mine.parts.push(e.data); };
+    media.start(1000);
+    recorder = mine;
+  } catch { /* this browser cannot record: live measuring still works */ }
+}
+
+function keepRecordingShort(stream) {
+  if (!recorder || judge.active || performance.now() - recorder.began < KEEP_MS) return;
+  if (judge.results.some((s) => s.end > recorder.began)) return;
+  recorder.media.stop();
+  record(stream);
+}
+
+// Stop the camera and open what it recorded, like a video file. It is measured again, this time without skipping frames.
+function reviewCamera() {
+  const mine = recorder;
+  if (!mine) { stop(); return; }
+  mine.media.onstop = () => { if (mine === recorder) useFile(new Blob(mine.parts, { type: mine.media.mimeType })); };
+  mine.media.stop();
+}
+
 async function useCamera() {
+  if (video.srcObject) { reviewCamera(); return; }
   stop();
   const me = run;
   try {
@@ -100,11 +223,14 @@ async function useCamera() {
     await loaded();
   } catch { if (me === run) say('เปิดกล้องไม่ได้'); return; }
   setUpJudge();
+  record(video.srcObject);
+  $('camera').textContent = recorder ? 'หยุดและดูซ้ำ' : 'หยุด';
   const step = () => {
     if (me !== run) return;
     // Turning the phone changes the picture's shape: start measuring again.
     if ((canvas.width > canvas.height) !== (video.videoWidth > video.videoHeight)) setUpJudge();
     processFrame(performance.now());
+    keepRecordingShort(video.srcObject);
     onNextFrame(step);
   };
   step();
@@ -128,7 +254,7 @@ async function useFile(file) {
     pace();
     let last = -1;
     const step = (t) => {
-      if (me !== run) return;
+      if (me !== run || replay) return;
       if (t > last) {
         last = t;
         const began = performance.now();
@@ -139,10 +265,11 @@ async function useFile(file) {
       if (!video.ended) onNextFrame(step);
     };
     video.onended = () => {
-      if (me !== run) return;
+      if (me !== run || replay) return;
       judge.finish();
-      show(null);
-      say(judge.results.length ? '' : 'ไม่พบท่าสไลด์');
+      startReplay(Math.max(last, video.currentTime * 1000));
+      say(judge.results.length || !judge.ground.ready ? '' : 'ไม่พบท่าสไลด์');
+      if (!judge.ground.ready) $('noCones').showModal();
     };
     onNextFrame(step);
     await video.play();
@@ -164,4 +291,4 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 }
 
 // For checks from the console and the automated browser test.
-window.slideJudge = { get judge() { return judge; } };
+window.slideJudge = { get judge() { return judge; }, get replay() { return replay; } };

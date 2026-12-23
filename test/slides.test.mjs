@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import { SlideJudge } from '../src/judge.js';
 import { GroundModel } from '../src/ground.js';
 import { ConeTracker, detectCones } from '../src/cones.js';
-import { nameSlide } from '../src/slides.js';
+import { RULEBOOK, ONE_LEG, nameOneLeg, nameTwoLegs, rankOf } from '../src/slides.js';
 
 const clip = (n) => JSON.parse(fs.readFileSync(new URL(`./fixtures/fast-slide-${n}.json`, import.meta.url)));
 
@@ -49,15 +49,14 @@ for (const { n, metres, up, down } of CLIPS) {
   });
 }
 
-test('nothing counts while the free leg is down', () => {
+test('with the free leg down it is a slide on two legs, never a Fast Slide', () => {
   const { live, results } = judge(clip(8137), (f) => {
     // Put the free skate on the floor next to the sliding one.
     const b = f.body.map((p) => [...p]), [s, o] = b[at(27)][1] > b[at(28)][1] ? [0, 1] : [1, 0];
     for (const k of [at(27), at(29), at(31)]) b[k + o][1] = b[k + s][1];
     return { ...f, body: b };
   });
-  assert.deepEqual(results, []);
-  assert.ok(live.every((x) => x === null));
+  assert.ok([...results, ...live].every((x) => !x || (x.legs === 2 && x.name !== 'Fast Slide')));
 });
 
 test('no metres without cones', () => {
@@ -143,8 +142,77 @@ test('inside and outside edge', () => {
 });
 
 test('edge and wheel angle pick the name', () => {
-  assert.equal(nameSlide('inside', 5).name, 'Fast Slide');
-  assert.equal(nameSlide('inside', 45).name, 'Toe Fast');
-  assert.equal(nameSlide('outside', 0).name, 'Back Slide');
-  assert.equal(nameSlide('outside', -45).name, 'Heel Back Slide');
+  assert.equal(nameOneLeg('inside', 5).name, 'Fast Slide');
+  assert.equal(nameOneLeg('inside', 45).name, 'Toe Fast');
+  assert.equal(nameOneLeg('outside', 0).name, 'Back Slide');
+  assert.equal(nameOneLeg('outside', -45).name, 'Heel/Toe Back Slide');
+});
+
+test('every name the app can give is in the rulebook list, with its rank', () => {
+  const all = Object.values(RULEBOOK).flatMap((f) => Object.values(f).flat());
+  assert.equal(all.length, 86);
+  assert.equal(new Set(all).size, 86);
+  const given = new Set(ONE_LEG.map((s) => s.name));
+  for (const edge of ['inside', 'outside']) for (const crossed of [true, false]) for (const roll of ['forward', 'backward', null]) {
+    for (const slideAngle of [-45, 0, 45]) for (const otherAngle of [-45, 0, 45]) given.add(nameTwoLegs({ edge, crossed, roll, slideAngle, otherAngle }));
+  }
+  given.delete(null);
+  for (const n of given) assert.ok(all.includes(n), n);
+  assert.equal(rankOf('Fast Slide'), 'B');
+  assert.equal(rankOf('Heel Fast'), 'A');
+  assert.equal(rankOf('Powerslide'), 'E');
+});
+
+test('the replay count starts at 0, only goes up and ends at the result', () => {
+  const [r] = judge(clip(8137)).results;
+  assert.ok(r.path[0].metres < 0.3);
+  assert.ok(r.path.every((p, i) => !i || p.metres >= r.path[i - 1].metres));
+  assert.equal(r.path.at(-1).metres, r.metres);
+  assert.equal(r.path[0].t, r.start); assert.equal(r.path.at(-1).t, r.end);
+});
+
+// A made-up skater moving to the right past the cones at 4 m/s, both skates on the floor, seen from the side.
+// Lengths in leg lengths. x: skate position from the middle, along: how the skate points in the picture, heel: heel lifted.
+function madeUp({ left, right, facing = 1, seconds = 1, speed = 4 }) {
+  const W = 360, H = 640, LEG = 105, frames = [], side = -0.18 * facing;
+  for (let i = 0; i <= seconds * 30; i++) {
+    const X = 1 + (i / 30) * speed, cones = [], pts = {};
+    // The camera follows exactly; cones pass by at 130 px a metre, 1 m in front of the skates.
+    for (let k = -2; k < 12; k++) { const x = Math.round(180 + (k - X) * 160); if (x > 8 && x < 352) cones.push([x - 7, 500, 14, 12]); }
+    const put = (k, x, y) => { pts[k] = [(180 + x * LEG) / W, y / H]; };
+    for (const [o, s, skate] of [[0, side, left], [1, -side, right]]) {
+      put(11 + o, s * 1.4, 300); put(23 + o, s, 360); put(25 + o, (s + skate.x) / 2, 410); put(27 + o, skate.x, 458);
+      put(29 + o, skate.x - skate.along / 2, 466 - (skate.heel ?? 0) * LEG); put(31 + o, skate.x + skate.along / 2, 466 + 0.09 * LEG);
+    }
+    frames.push({ t: i * 33.3, body: POINTS.map((k) => pts[k]), cones });
+  }
+  return { width: W, height: H, frames };
+}
+
+// facing 1: the back is to the camera, so the skater's right leg is on the right, the side they travel towards.
+const TWO = [
+  ['Powerslide', { left: { x: -0.3, along: -0.3 }, right: { x: 0.5, along: 0.08 } }],
+  ['5W Powerslide', { left: { x: -0.3, along: -0.3 }, right: { x: 0.5, along: 0.08, heel: 0.24 } }],
+  ['Soul', { left: { x: -0.3, along: 0.3 }, right: { x: 0.5, along: 0.08 } }],
+  ['Fast Wheel', { left: { x: -0.3, along: 0.3, heel: 0.24 }, right: { x: 0.5, along: 0.08 } }],
+  ['Acid', { left: { x: -0.3, along: 0.08 }, right: { x: 0.3, along: 0.3 } }],
+  ['Cross Acid', { left: { x: 0.5, along: 0.08 }, right: { x: -0.2, along: 0.3 } }],
+  ['Parallel', { left: { x: -0.25, along: 0.1 }, right: { x: 0.3, along: 0.05 } }],
+  ['2W Parallel', { left: { x: -0.25, along: 0.1, heel: 0.24 }, right: { x: 0.3, along: 0.05, heel: 0.24 } }],
+];
+for (const [name, pose] of TWO) {
+  test(`${name}, made-up pose`, () => {
+    const { results } = judge(madeUp(pose));
+    assert.deepEqual(results.map((r) => r.name), [name]);
+    assert.equal(results[0].sure, false);
+    assert.ok(Math.abs(results[0].metres - 4) < 0.8, `${results[0].metres} m instead of 4`);
+  });
+}
+
+test('rolling on two skates is not a slide', () => {
+  for (const along of [0.3, -0.3]) assert.deepEqual(judge(madeUp({ left: { x: -0.2, along }, right: { x: 0.2, along } })).results, []);
+});
+
+test('two legs need 2 m', () => {
+  assert.deepEqual(judge(madeUp({ ...TWO[0][1], seconds: 0.4 })).results, []);
 });

@@ -1,5 +1,5 @@
 // Offline cache: after the first visit the app (pose model included) works without internet.
-const VERSION = 'slide-judge-v2';
+const VERSION = 'slide-judge-v3';
 const FILES = [
   './', './index.html', './manifest.webmanifest',
   './src/app.js', './src/styles.css', './src/judge.js', './src/slides.js', './src/cones.js', './src/ground.js',

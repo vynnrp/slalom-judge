@@ -10,11 +10,45 @@ video { width: 100%; height: 100%; object-fit: contain; display: block; }
 #status { position: absolute; inset: auto 16px 16px; margin: 0; text-align: center; color: var(--text); text-shadow: 0 1px 4px #000; }
 #status:empty { display: none; }
 
-#results { min-height: 104px; max-height: 40dvh; overflow: auto; padding: 14px 20px; display: grid; align-content: center; gap: 4px; }
-.slide { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; font-weight: 700; font-size: clamp(30px, 8vw, 60px); line-height: 1.15; }
+/* On top of the video, at the top: the skates and the cones are in the lower part of the picture. */
+#results { position: absolute; inset: 0 0 auto; max-height: 60%; overflow: auto; padding: 14px 16px 36px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; background: linear-gradient(#000b, #0008 70%, #0000); text-shadow: 0 1px 4px #000; }
+#results:empty { display: none; }
+.slide { display: flex; align-items: center; gap: 12px; font-weight: 700; font-size: clamp(26px, 7vw, 56px); line-height: 1.2; }
+.rank { flex: none; min-width: 1.5em; padding: 0 .3em; border-radius: 6px; background: var(--accent); color: #10140a; text-align: center; text-shadow: none; font-size: .8em; }
+.rank:empty { display: none; }
 .metres { color: var(--accent); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
-nav { display: flex; gap: 10px; padding: 0 16px 16px; }
+nav { display: flex; gap: 10px; padding: 12px 16px 16px; }
 button { flex: 1; font: inherit; font-weight: 600; color: var(--text); background: var(--panel); border: 0; border-radius: 10px; padding: 14px; cursor: pointer; }
 button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 button:disabled { color: var(--muted); cursor: default; }
+
+#replay { display: flex; align-items: center; gap: 10px; padding: 10px 16px 0; }
+#replay[hidden] { display: none; }
+#replay button { flex: none; width: 52px; height: 44px; padding: 0; }
+#play::before { content: "\25B6\FE0E"; }
+#play.playing::before { content: "\275A\275A"; letter-spacing: -2px; }
+#track { position: relative; flex: 1; height: 44px; display: flex; align-items: center; }
+#marks { position: absolute; inset: 17px 8px; border-radius: 5px; background: var(--panel); }
+#marks span { position: absolute; top: 0; bottom: 0; background: var(--accent); opacity: .55; border-radius: 5px; }
+#seek { position: relative; width: 100%; height: 44px; margin: 0; background: none; appearance: none; -webkit-appearance: none; cursor: pointer; }
+#seek::-webkit-slider-runnable-track { height: 44px; background: none; }
+#seek::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 32px; margin-top: 6px; border-radius: 5px; background: var(--text); }
+#seek::-moz-range-track { background: none; }
+#seek::-moz-range-thumb { width: 16px; height: 32px; border: 0; border-radius: 5px; background: var(--text); }
+#seek:focus-visible { outline: 2px solid var(--accent); }
+
+/* The name is a menu, so the judge can correct it; it should still read as a name. */
+.name { min-width: 0; flex: 0 1 auto; }
+.metres { margin-left: auto; }
+select.name { field-sizing: content; font: inherit; color: inherit; background: none; border: 0; padding: 0; appearance: none; -webkit-appearance: none; text-overflow: ellipsis; cursor: pointer; text-shadow: inherit; border-bottom: 2px dotted #fff8; }
+select.name:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+select.name option, select.name optgroup { font-size: 16px; font-weight: 400; color: var(--text); background: var(--panel); }
+.again { flex: none; align-self: center; width: 44px; height: 44px; padding: 0; font-size: 16px; }
+
+dialog { max-width: min(340px, 86vw); padding: 24px; border: 0; border-radius: 14px; background: var(--panel); color: var(--text); text-align: center; }
+dialog::backdrop { background: #000a; }
+dialog p { margin: 0 0 20px; font-size: 18px; font-weight: 600; }
+dialog form { display: flex; }
+dialog button { background: var(--accent); color: #10140a; }
+@supports not (field-sizing: content) { select.name { flex: 1 1 0; width: 0; } }
