@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import { SlideJudge } from '../src/judge.js';
 import { GroundModel } from '../src/ground.js';
 import { ConeTracker, detectCones } from '../src/cones.js';
+import { recognise, learn, LEARN } from '../src/learn.js';
 import { RULEBOOK, ONE_LEG, nameOneLeg, nameTwoLegs, rankOf } from '../src/slides.js';
 
 const clip = (n) => JSON.parse(fs.readFileSync(new URL(`./fixtures/fast-slide-${n}.json`, import.meta.url)));
@@ -19,8 +20,8 @@ function paint(width, height, boxes, colour = [90, 220, 40], back = 128) {
   return px;
 }
 
-function judge({ width, height, frames }, change = (f) => f) {
-  const j = new SlideJudge(width, height), live = [], shown = [], quiet = [];
+function judge({ width, height, frames }, change = (f) => f, examples = []) {
+  const j = new SlideJudge(width, height, {}, examples), live = [], shown = [], quiet = [];
   for (const f of frames.map(change)) {
     let body = null;
     if (f.body) { body = Array.from({ length: 33 }, () => ({ x: 0, y: 0 })); f.body.forEach(([x, y], i) => { body[POINTS[i]] = { x, y }; }); }
@@ -303,4 +304,43 @@ test('a long recording does not pile up: old frames are dropped', () => {
   const j = new SlideJudge(360, 640), px = paint(360, 640, []);
   for (let i = 0; i < 1000; i++) j.update(i * 33, null, px);
   assert.ok(j.frames.length < 200 && j.ground.frames.length === j.frames.length);
+});
+
+// ---- slides taught by the judge ----
+const teach = (...pairs) => pairs.reduce((all, [slide, name], i) => { learn(all, { ...slide, id: String(i) }, name); return all; }, []);
+
+test('a slide the judge has named is recognised in another clip, and is sure after two examples', () => {
+  const [a, b] = [8137, 8138].map((n) => judge(clip(n)).results[0]);
+  const one = judge(clip(8135), undefined, teach([a, 'Magic'])).results[0];
+  assert.deepEqual([one.name, one.sure], ['Magic', false]);
+  const two = judge(clip(8135), undefined, teach([a, 'Magic'], [b, 'Magic'])).results[0];
+  assert.deepEqual([two.name, two.sure], ['Magic', true]);
+  assert.ok(Math.abs(two.metres - alone[8135]) < 0.01);
+});
+
+test('an example does not change slides that look different', () => {
+  const toe = judge(clip(8137), tilt(0.25)).results[0];
+  assert.equal(toe.name, 'Toe Fast');
+  for (const n of [8135, 8136, 8137, 8138]) assert.equal(judge(clip(n), undefined, teach([toe, '1W Torque'])).results[0].name, 'Fast Slide');
+  const soul = judge(madeUp(TWO[2][1])).results[0];
+  assert.equal(judge(madeUp(TWO[2][1]), undefined, teach([soul, 'Magic'])).results[0].name, 'Magic');
+  for (const [name, pose] of TWO.filter(([n]) => !['Soul', 'Parallel'].includes(n))) assert.equal(judge(madeUp(pose), undefined, teach([soul, 'Magic'])).results[0].name, name);
+});
+
+test('examples: a second choice replaces the first, and the oldest go', () => {
+  const slide = { id: 'a', legs: 1, edge: 'inside', shape: [0, 0] }, all = [];
+  learn(all, slide, 'Magic'); learn(all, slide, 'Cowboy');
+  assert.deepEqual(all.map((e) => e.name), ['Cowboy']);
+  for (let i = 0; i < 20; i++) learn(all, { ...slide, id: `b${i}` }, 'Cowboy');
+  assert.equal(all.length, LEARN.keep);
+  assert.equal(recognise(all, { ...slide, edge: 'outside' }), null);
+});
+
+test('a fall ends the slide, also at half the pictures', () => {
+  const c = clip(8136);
+  for (const k of [0, 1]) {
+    const { results } = judge({ ...c, frames: c.frames.filter((_, i) => i % 2 === k) });
+    assert.equal(results.length, 1);
+    assert.ok(Math.abs(results[0].metres - alone[8136]) < 0.3, `${results[0].metres} m`);
+  }
 });
