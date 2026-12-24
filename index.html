@@ -22,10 +22,16 @@
     <span id="number" aria-live="polite"></span>
     <button id="after" aria-label="ท่าถัดไป">›</button>
   </div>
+  <button id="skip" hidden>หยุดวิเคราะห์ ดูวิดีโอเลย</button>
   <div id="replay" hidden>
-    <button id="play" aria-label="เล่น"></button>
-    <div id="track"><div id="marks"></div><input id="seek" type="range" min="0" max="1" step="0.001" value="0" aria-label="ตำแหน่งในวิดีโอ"></div>
-    <button id="speed" aria-label="ความเร็ว">1×</button>
+    <div id="track"><div id="marks"></div><div id="line"><div id="played"></div></div><input id="seek" type="range" min="0" max="1" step="0.001" value="0" aria-label="ตำแหน่งในวิดีโอ"></div>
+    <div id="controls">
+      <button id="play" aria-label="เล่น"></button>
+      <button id="back" aria-label="ถอยหนึ่งเฟรม"><svg viewBox="0 0 24 24"><path d="M6 5h3v14H6zM19 5v14l-9-7z"/></svg></button>
+      <button id="forward" aria-label="ไปหนึ่งเฟรม"><svg viewBox="0 0 24 24"><path d="M15 5h3v14h-3zM5 5v14l9-7z"/></svg></button>
+      <span id="time"></span>
+      <button id="speed" aria-label="ความเร็ว">1×</button>
+    </div>
   </div>
   <nav>
     <button id="camera" disabled>กล้อง</button>

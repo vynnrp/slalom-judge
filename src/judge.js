@@ -4,6 +4,7 @@
 import { detectCones, ConeTracker } from './cones.js';
 import { GroundModel } from './ground.js';
 import { SceneWatch } from './scene.js';
+import { describe, recognise } from './learn.js';
 import { RULES, CHECKED, nameOneLeg, nameTwoLegs, wheelsFit } from './slides.js';
 
 const L = { shoulder: 11, hip: 23, knee: 25, ankle: 27, heel: 29, toe: 31 }, R = { shoulder: 12, hip: 24, knee: 26, ankle: 28, heel: 30, toe: 32 };
@@ -25,8 +26,12 @@ export function measurePose(p, slope = 0) {
   const skate = (A) => ({ along: (p[A.toe].x - p[A.heel].x) / leg, wheels: wheelAngle(p, A, leg), ankle: p[A.ankle].x / leg, side: (p[A.hip].x + p[A.shoulder].x) / leg });
   const fs = floor(S), ff = floor(F);
   const hipY = (p[L.hip].y + p[R.hip].y) / 2;
+  const shoulders = { x: (p[L.shoulder].x + p[R.shoulder].x) / 2, y: (p[L.shoulder].y + p[R.shoulder].y) / 2 };
+  const joints = (A) => [A.knee, A.ankle, A.heel, A.toe].flatMap((k) => [(p[k].x - (p[L.hip].x + p[R.hip].x) / 2) / leg, (p[k].y - hipY) / leg]);
   return {
     leg,
+    lean: (Math.atan2(Math.abs(shoulders.x - (p[L.hip].x + p[R.hip].x) / 2), hipY - shoulders.y) * 180) / Math.PI, // 0 = back upright
+    joints: [joints(L), joints(R)], // for src/learn.js: x, y of knee, ankle, heel and toe, seen from the hips
     lift: (p[S.ankle].y - p[F.ankle].y - slope * (p[S.ankle].x - p[F.ankle].x)) / leg,
     across: Math.abs(p[S.toe].x - p[S.heel].x) / leg,
     wheels: wheelAngle(p, S, leg),
@@ -57,7 +62,7 @@ function twoLegs(bodies, travel, rules) {
   const edge = side * travel > 0 ? 'inside' : 'outside';
   // Seen from the side of the lane, a skater who faces along it hides one leg behind the other: the forward and
   // backward families. Their feet cannot be told apart from there.
-  if (Math.abs(side) < 0.3) return { edge, name: null };
+  if (Math.abs(side) < 0.3) return { edge: null, name: null };
   const other = mid(O, 'along');
   return { edge, name: nameTwoLegs({
     edge,
@@ -69,7 +74,9 @@ function twoLegs(bodies, travel, rules) {
 
 export class SlideJudge {
   // width, height: size of the images given to update().
-  constructor(width, height, rules = {}) {
+  // examples: slides the judge has named before (src/learn.js).
+  constructor(width, height, rules = {}, examples = []) {
+    this.examples = examples;
     this.rules = { ...RULES, ...rules };
     this.width = width; this.height = height;
     this.reset();
@@ -176,7 +183,7 @@ export class SlideJudge {
     const m = measurePose(landmarks.map((p) => ({ x: p.x * this.width, y: p.y * this.height })), this.slope);
     const usual = this.#leg();
     // A fall, or the pose model jumping to somebody in the background, gives a body of the wrong size.
-    if (m.upright < 0.6) return null;
+    if (m.upright < 0.6 || m.lean > this.rules.leanMax) return null;
     if (usual && (m.leg < usual * 0.6 || m.leg > usual * 1.6)) {
       this.oddSize ??= t;
       if (t - this.oddSize < 200) return null;
@@ -286,6 +293,12 @@ export class SlideJudge {
     if (travel == null) return null;
     const bodies = this.frames.slice(from, to + 1).filter((f) => f.m).map((f) => f.m);
     const what = legs === 1 ? oneLeg(bodies, travel) : twoLegs(bodies, travel, this.rules);
+    let sure = CHECKED.includes(what.name);
+    const shape = describe(bodies, travel), known = recognise(this.examples, { legs, edge: what.edge, shape });
+    if (known) {
+      what.name = known.name; sure = known.sure;
+      if (what.slide?.name !== known.name) what.slide = null; // the wheel rule of another slide
+    }
     let a = from, b = to;
     if (what.slide && !wheelsFit(what.slide, 0)) {
       // Leave out the metres before the wheels were lifted and after they came down.
@@ -298,7 +311,7 @@ export class SlideJudge {
     }
     const d = metres(a, b);
     if (d == null) return null;
-    const s = { name: what.name, sure: CHECKED.includes(what.name), legs, edge: what.edge, metres: Math.abs(d) };
+    const s = { name: what.name, sure, legs, edge: what.edge, shape, metres: Math.abs(d) };
     if (!full) return s;
     let far = 0; // the count only goes up
     const path = [];

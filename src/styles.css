@@ -28,20 +28,31 @@ button:disabled { color: var(--muted); cursor: default; }
 #pick button { flex: none; width: 72px; height: 44px; padding: 0; font-size: 24px; line-height: 1; }
 #number { min-width: 5em; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
 
-#replay { display: flex; align-items: center; gap: 10px; padding: 10px 16px 0; }
+#skip { flex: none; margin: 10px 16px 0; }
+#skip[hidden] { display: none; }
+
+/* The time bar: played part, slides on top of it, and the handle. It can be grabbed anywhere in its height. */
+#replay { padding: 6px 16px 0; }
 #replay[hidden] { display: none; }
-#replay button { flex: none; width: 52px; height: 44px; padding: 0; }
+#track { position: relative; height: 44px; }
+#line, #marks { position: absolute; left: 9px; right: 9px; border-radius: 4px; }
+#line { top: 19px; height: 6px; background: #3a434b; overflow: hidden; }
+#played { height: 100%; width: 0; background: var(--text); }
+#marks { top: 14px; height: 16px; z-index: 1; }
+#marks span { position: absolute; min-width: 4px; top: 0; bottom: 0; background: var(--accent); opacity: .75; border-radius: 4px; }
+#seek { position: absolute; z-index: 2; inset: 0; width: 100%; height: 44px; margin: 0; background: none; appearance: none; -webkit-appearance: none; cursor: pointer; touch-action: none; }
+#seek::-webkit-slider-runnable-track { height: 44px; background: none; }
+#seek::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: 13px; border-radius: 50%; background: var(--text); box-shadow: 0 0 0 3px var(--bg); }
+#seek:active::-webkit-slider-thumb { transform: scale(1.4); }
+#seek::-moz-range-track { background: none; }
+#seek::-moz-range-thumb { width: 18px; height: 18px; border: 0; border-radius: 50%; background: var(--text); }
+#seek:focus-visible { outline: 2px solid var(--accent); }
+#controls { display: flex; align-items: center; gap: 8px; }
+#controls button { flex: none; width: 52px; height: 44px; padding: 0; touch-action: manipulation; }
+#controls svg { width: 22px; height: 22px; fill: currentColor; display: block; margin: auto; }
+#time { flex: 1; text-align: center; white-space: nowrap; font-size: 15px; font-variant-numeric: tabular-nums; }
 #play::before { content: "\25B6\FE0E"; }
 #play.playing::before { content: "\275A\275A"; letter-spacing: -2px; }
-#track { position: relative; flex: 1; height: 44px; display: flex; align-items: center; }
-#marks { position: absolute; inset: 17px 8px; border-radius: 5px; background: var(--panel); }
-#marks span { position: absolute; min-width: 3px; top: 0; bottom: 0; background: var(--accent); opacity: .55; border-radius: 5px; }
-#seek { position: relative; width: 100%; height: 44px; margin: 0; background: none; appearance: none; -webkit-appearance: none; cursor: pointer; }
-#seek::-webkit-slider-runnable-track { height: 44px; background: none; }
-#seek::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 32px; margin-top: 6px; border-radius: 5px; background: var(--text); }
-#seek::-moz-range-track { background: none; }
-#seek::-moz-range-thumb { width: 16px; height: 32px; border: 0; border-radius: 5px; background: var(--text); }
-#seek:focus-visible { outline: 2px solid var(--accent); }
 
 /* The name is a menu, so the judge can correct it; it should still read as a name. */
 .name { min-width: 0; flex: 0 1 auto; }

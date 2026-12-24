@@ -16,6 +16,7 @@ export const RULES = {
   acrossMax: 0.32,    // the sliding skate must be turned at least this far sideways to start
   startMs: 60,        // the start conditions must hold this long
   endMs: 220,         // the leg may dip below liftKeep this long (the pose model flickers)
+  leanMax: 60,        // degrees the back may lean to the side; more is a fall. Chawis's slides reach 45
   minSpeed: 0.5,      // m/s; slower than this is standing, not sliding
   offLine: 0.6,       // metres the skate may leave its path, towards or away from the camera, before it counts as a jump or a fall
   maxGapMs: 90,       // average time between pictures; with fewer than about 11 a second the cones cannot be followed
